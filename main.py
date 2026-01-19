@@ -45,13 +45,18 @@ currentScreenBox = 4  # Start at center (box 5, which is position 4 internally)
 program_active = False  # Start in inactive state
 
 # Keys to block when program is active
-keys_to_block = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'enter', 'tab']
+keys_to_block = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'enter', 'tab', 'r', 'l', 'm', 'h', 'up', 'down']
+
+# Mouse button state
+mouse_button_held = None
 
 #hotkeys
 keyboard.add_hotkey('shift+ctrl+1', enterMainScreen)
 
 print("Press Ctrl+Shift to activate navigation, Spacebar to pause, 'esc' to exit")
 print("When active: Press number keys 1-9 to navigate, 'enter' to recurse in, 'shift+tab' to go back")
+print("Mouse controls: 'r' = RMB, 'l' = LMB, 'm' = MMB, 'h' = hold down key")
+print("Scroll: 'up' = scroll up, 'down' = scroll down")
 
 def activate_program():
     global program_active
@@ -62,12 +67,69 @@ def activate_program():
         keyboard.block_key(key)
 
 def deactivate_program():
-    global program_active
+    global program_active, mouse_button_held
     program_active = False
     print("Navigation DEACTIVATED")
+    # Release any held mouse button before deactivating
+    if mouse_button_held:
+        release_mouse_button(mouse_button_held)
+        mouse_button_held = None
     # Unblock keys so they can go to other applications
     for key in keys_to_block:
         keyboard.unblock_key(key)
+
+def click_mouse_button(button):
+    """Click a mouse button at current position"""
+    if button == 'l':
+        pyautogui.click(button='left')
+        print("Left mouse button clicked")
+    elif button == 'r':
+        pyautogui.click(button='right')
+        print("Right mouse button clicked")
+    elif button == 'm':
+        pyautogui.click(button='middle')
+        print("Middle mouse button clicked")
+
+def hold_mouse_button(button):
+    """Hold down a mouse button"""
+    global mouse_button_held
+    if button == 'l':
+        pyautogui.mouseDown(button='left')
+        print("Left mouse button held down")
+        mouse_button_held = 'left'
+    elif button == 'r':
+        pyautogui.mouseDown(button='right')
+        print("Right mouse button held down")
+        mouse_button_held = 'right'
+    elif button == 'm':
+        pyautogui.mouseDown(button='middle')
+        print("Middle mouse button held down")
+        mouse_button_held = 'middle'
+
+def release_mouse_button(button):
+    """Release a mouse button"""
+    global mouse_button_held
+    if button == 'left' or (button == 'l' and mouse_button_held == 'left'):
+        pyautogui.mouseUp(button='left')
+        print("Left mouse button released")
+        mouse_button_held = None
+    elif button == 'right' or (button == 'r' and mouse_button_held == 'right'):
+        pyautogui.mouseUp(button='right')
+        print("Right mouse button released")
+        mouse_button_held = None
+    elif button == 'middle' or (button == 'm' and mouse_button_held == 'middle'):
+        pyautogui.mouseUp(button='middle')
+        print("Middle mouse button released")
+        mouse_button_held = None
+
+def mouse_scroll(direction):
+    """Scroll mouse wheel"""
+    if direction == 'up':
+        pyautogui.scroll(1)  # Scroll up
+        print("Scrolled up")
+    elif direction == 'down':
+        pyautogui.scroll(-1)  # Scroll down
+        print("Scrolled down")
 
 while True:
     # ESC always quits regardless of state
@@ -95,7 +157,7 @@ while True:
         while keyboard.is_pressed('space'):
             pass
     
-    # Only process navigation keys if program is active
+    # Only process navigation and mouse keys if program is active
     if program_active:
         # Handle number keys 1-9
         for num in range(1, 10):
@@ -104,6 +166,46 @@ while True:
                 # Wait for key release to avoid multiple triggers
                 while keyboard.is_pressed(str(num)):
                     pass
+        
+        # Mouse button controls
+        if keyboard.is_pressed('l'):
+            click_mouse_button('l')
+            while keyboard.is_pressed('l'):
+                pass
+        
+        if keyboard.is_pressed('r'):
+            click_mouse_button('r')
+            while keyboard.is_pressed('r'):
+                pass
+        
+        if keyboard.is_pressed('m'):
+            click_mouse_button('m')
+            while keyboard.is_pressed('m'):
+                pass
+        
+        # Hold down key (h) - when pressed, hold the last used mouse button
+        if keyboard.is_pressed('h'):
+            # Check which mouse button was last clicked to hold it
+            # For simplicity, we'll hold left button when 'h' is pressed
+            if not mouse_button_held:
+                hold_mouse_button('l')
+            while keyboard.is_pressed('h'):
+                pass
+        
+        # Release any held mouse button when 'h' is released
+        if mouse_button_held and not keyboard.is_pressed('h'):
+            release_mouse_button(mouse_button_held)
+        
+        # Scroll controls
+        if keyboard.is_pressed('up'):
+            mouse_scroll('up')
+            while keyboard.is_pressed('up'):
+                pass
+        
+        if keyboard.is_pressed('down'):
+            mouse_scroll('down')
+            while keyboard.is_pressed('down'):
+                pass
         
         # Recurse into current box (enter key)
         if keyboard.is_pressed('enter'):
