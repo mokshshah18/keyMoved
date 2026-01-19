@@ -104,4 +104,4 @@ while True:
         
         # Wait for key release
         while keyboard.is_pressed('shift+tab'):
-            pass123456789
+            pass
