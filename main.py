@@ -104,7 +104,8 @@ def close_overlay():
 def enterMainScreen():
     print("Enter Main Screen")
 
-def moveToGridBox(gridBoxChosen):
+def moveAndRecurseToGridBox(gridBoxChosen):
+    """Move to and automatically recurse into the selected box"""
     global virtualScreenX, virtualScreenY, virtualScreenWidth, virtualScreenHeight, currentRecurseLevel, currentScreenBox
     
     # Calculate grid dimensions
@@ -123,9 +124,21 @@ def moveToGridBox(gridBoxChosen):
     center_x = virtualScreenX + (col * grid_width) + (grid_width / 2)
     center_y = virtualScreenY + (row * grid_height) + (grid_height / 2)
     
+    # Move mouse
     pyautogui.moveTo(center_x, center_y)
-    currentScreenBox = col + row * 3  # Track which box we're in (0-8 internally)
-    print(f"Moved to box {gridBoxChosen} at level {currentRecurseLevel}")
+    
+    # Update current screen box
+    currentScreenBox = col + row * 3
+    
+    # AUTOMATICALLY RECURSE into the selected box
+    # Update virtual screen to be the selected box
+    virtualScreenX += col * grid_width
+    virtualScreenY += row * grid_height
+    virtualScreenWidth = grid_width
+    virtualScreenHeight = grid_height
+    
+    currentRecurseLevel += 1
+    print(f"Moved to and recursed into box {gridBoxChosen} at level {currentRecurseLevel}")
     
     # Update overlay
     update_overlay()
@@ -153,7 +166,7 @@ mouse_button_held = None
 keyboard.add_hotkey('shift+ctrl+1', enterMainScreen)
 
 print("Press Ctrl+Shift to activate navigation, Spacebar to pause, 'esc' to exit")
-print("When active: Press number keys 1-9 to navigate, 'enter' to recurse in, 'shift+tab' to go back")
+print("When active: Press number keys 1-9 to move AND recurse, 'shift+tab' to go back")
 print("Mouse controls: 'r' = RMB, 'l' = LMB, 'm' = MMB, 'h' = hold down key")
 print("Scroll: 'up' = scroll up, 'down' = scroll down")
 
@@ -280,10 +293,10 @@ while True:
     
     # Only process navigation and mouse keys if program is active
     if program_active:
-        # Handle number keys 1-9
+        # Handle number keys 1-9 - now moves AND recurses automatically
         for num in range(1, 10):
             if keyboard.is_pressed(str(num)):
-                moveToGridBox(num)
+                moveAndRecurseToGridBox(num)
                 # Wait for key release to avoid multiple triggers
                 while keyboard.is_pressed(str(num)):
                     pass
@@ -328,32 +341,7 @@ while True:
             while keyboard.is_pressed('down'):
                 pass
         
-        # Recurse into current box (enter key)
-        if keyboard.is_pressed('enter'):
-            # Calculate which box we're currently in
-            col = currentScreenBox % 3
-            row = currentScreenBox // 3
-            
-            # Update virtual screen to be the selected box
-            grid_width = virtualScreenWidth / 3
-            grid_height = virtualScreenHeight / 3
-            
-            virtualScreenX += col * grid_width
-            virtualScreenY += row * grid_height
-            virtualScreenWidth = grid_width
-            virtualScreenHeight = grid_height
-            
-            currentRecurseLevel += 1
-            print(f"Recursed into box {currentScreenBox + 1}. Now at level {currentRecurseLevel}")
-            
-            # Update overlay
-            update_overlay()
-            
-            # Wait for key release
-            while keyboard.is_pressed('enter'):
-                pass
-        
-        # Go back a level (Note: using 'tab' not 'shift+tab' in block list since we only want to block tab)
+        # Go back a level (shift+tab)
         if keyboard.is_pressed('shift+tab') and currentRecurseLevel > 1:
             # Calculate which box we came from in parent level
             parent_width = virtualScreenWidth * 3
