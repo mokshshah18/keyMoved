@@ -1,9 +1,104 @@
 #imports
 import pyautogui
 import keyboard
+import tkinter as tk
+import threading
 
 # Global variables for tracking
 virtualScreenX, virtualScreenY = 0, 0  # Track the top-left of current virtual screen
+
+# Tkinter overlay
+overlay_window = None
+overlay_canvas = None
+
+def create_overlay():
+    """Create a transparent overlay window"""
+    global overlay_window, overlay_canvas
+    
+    overlay_window = tk.Tk()
+    overlay_window.attributes('-fullscreen', True)
+    overlay_window.attributes('-topmost', True)
+    overlay_window.attributes('-transparentcolor', 'white')
+    overlay_window.config(bg='white')
+    
+    # Make window click-through
+    overlay_window.wm_attributes('-alpha', 0.3)  # 30% opacity
+    overlay_window.overrideredirect(True)
+    
+    overlay_canvas = tk.Canvas(overlay_window, bg='white', highlightthickness=0)
+    overlay_canvas.pack(fill=tk.BOTH, expand=True)
+    
+    return overlay_window
+
+def update_overlay():
+    """Update the grid overlay based on current virtual screen"""
+    global overlay_canvas, virtualScreenX, virtualScreenY, virtualScreenWidth, virtualScreenHeight
+    
+    if not overlay_canvas:
+        return
+    
+    # Clear previous drawings
+    overlay_canvas.delete("all")
+    
+    # Draw 3x3 grid
+    grid_width = virtualScreenWidth / 3
+    grid_height = virtualScreenHeight / 3
+    
+    # Draw vertical lines
+    for i in range(1, 3):
+        x = virtualScreenX + i * grid_width
+        overlay_canvas.create_line(x, virtualScreenY, x, virtualScreenY + virtualScreenHeight, 
+                                  fill='red', width=2)
+    
+    # Draw horizontal lines
+    for i in range(1, 3):
+        y = virtualScreenY + i * grid_height
+        overlay_canvas.create_line(virtualScreenX, y, virtualScreenX + virtualScreenWidth, y, 
+                                  fill='red', width=2)
+    
+    # Draw box numbers (numpad layout)
+    mapping = {
+        1: (0, 2), 2: (1, 2), 3: (2, 2),
+        4: (0, 1), 5: (1, 1), 6: (2, 1),
+        7: (0, 0), 8: (1, 0), 9: (2, 0)
+    }
+    
+    for num, (col, row) in mapping.items():
+        center_x = virtualScreenX + (col * grid_width) + (grid_width / 2)
+        center_y = virtualScreenY + (row * grid_height) + (grid_height / 2)
+        
+        # Draw number with background for visibility
+        overlay_canvas.create_rectangle(center_x - 15, center_y - 15, center_x + 15, center_y + 15, 
+                                       fill='black', outline='')
+        overlay_canvas.create_text(center_x, center_y, text=str(num), 
+                                  fill='white', font=('Arial', 14, 'bold'))
+    
+    # Draw current level indicator
+    overlay_canvas.create_text(10, 10, text=f"Level: {currentRecurseLevel}", 
+                              anchor='nw', fill='blue', font=('Arial', 12, 'bold'))
+    
+    overlay_canvas.update()
+
+def start_overlay():
+    """Start the overlay in a separate thread"""
+    global overlay_window
+    overlay_window = create_overlay()
+    update_overlay()
+    
+    # Run Tkinter mainloop in a separate thread
+    def run_tk():
+        overlay_window.mainloop()
+    
+    overlay_thread = threading.Thread(target=run_tk, daemon=True)
+    overlay_thread.start()
+
+def close_overlay():
+    """Close the overlay window"""
+    global overlay_window
+    if overlay_window:
+        overlay_window.quit()
+        overlay_window.destroy()
+        overlay_window = None
 
 #functions to navigate
 def enterMainScreen():
@@ -31,6 +126,9 @@ def moveToGridBox(gridBoxChosen):
     pyautogui.moveTo(center_x, center_y)
     currentScreenBox = col + row * 3  # Track which box we're in (0-8 internally)
     print(f"Moved to box {gridBoxChosen} at level {currentRecurseLevel}")
+    
+    # Update overlay
+    update_overlay()
 
 #screen parameters
 screenWidth, screenHeight = pyautogui.size()
@@ -43,6 +141,7 @@ currentScreenBox = 4  # Start at center (box 5, which is position 4 internally)
 
 # Program state
 program_active = False  # Start in inactive state
+overlay_active = False  # Track overlay state
 
 # Keys to block when program is active
 keys_to_block = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'enter', 'tab', 'r', 'l', 'm', 'h', 'up', 'down']
@@ -59,21 +158,42 @@ print("Mouse controls: 'r' = RMB, 'l' = LMB, 'm' = MMB, 'h' = hold down key")
 print("Scroll: 'up' = scroll up, 'down' = scroll down")
 
 def activate_program():
-    global program_active
+    global program_active, overlay_active
     program_active = True
+    
+    # Start overlay if not already active
+    if not overlay_active:
+        try:
+            start_overlay()
+            overlay_active = True
+            print("Overlay started")
+        except Exception as e:
+            print(f"Could not start overlay: {e}")
+    
     print("Navigation ACTIVATED")
     # Block keys from going to other applications
     for key in keys_to_block:
         keyboard.block_key(key)
+    
+    # Update overlay
+    update_overlay()
 
 def deactivate_program():
-    global program_active, mouse_button_held
+    global program_active, mouse_button_held, overlay_active
     program_active = False
     print("Navigation DEACTIVATED")
+    
     # Release any held mouse button before deactivating
     if mouse_button_held:
         release_mouse_button(mouse_button_held)
         mouse_button_held = None
+    
+    # Hide overlay but don't close it
+    if overlay_window and overlay_active:
+        overlay_window.withdraw()
+        overlay_active = False
+        print("Overlay hidden")
+    
     # Unblock keys so they can go to other applications
     for key in keys_to_block:
         keyboard.unblock_key(key)
@@ -136,6 +256,7 @@ while True:
     if keyboard.is_pressed('esc'):
         print("Exiting...")
         deactivate_program()  # Unblock keys before exiting
+        close_overlay()  # Close overlay
         break
     
     # Ctrl+Shift toggles program active state
@@ -225,6 +346,9 @@ while True:
             currentRecurseLevel += 1
             print(f"Recursed into box {currentScreenBox + 1}. Now at level {currentRecurseLevel}")
             
+            # Update overlay
+            update_overlay()
+            
             # Wait for key release
             while keyboard.is_pressed('enter'):
                 pass
@@ -249,6 +373,9 @@ while True:
             currentRecurseLevel -= 1
             currentScreenBox = parent_box
             print(f"Went back to level {currentRecurseLevel}, in box {parent_box + 1}")
+            
+            # Update overlay
+            update_overlay()
             
             # Wait for key release
             while keyboard.is_pressed('shift+tab'):
