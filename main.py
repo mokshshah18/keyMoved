@@ -44,33 +44,53 @@ currentScreenBox = 4  # Start at center (box 5, which is position 4 internally)
 # Program state
 program_active = False  # Start in inactive state
 
+# Keys to block when program is active
+keys_to_block = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'enter', 'tab']
+
 #hotkeys
 keyboard.add_hotkey('shift+ctrl+1', enterMainScreen)
 
 print("Press Ctrl+Shift to activate navigation, Spacebar to pause, 'esc' to exit")
 print("When active: Press number keys 1-9 to navigate, 'enter' to recurse in, 'shift+tab' to go back")
 
+def activate_program():
+    global program_active
+    program_active = True
+    print("Navigation ACTIVATED")
+    # Block keys from going to other applications
+    for key in keys_to_block:
+        keyboard.block_key(key)
+
+def deactivate_program():
+    global program_active
+    program_active = False
+    print("Navigation DEACTIVATED")
+    # Unblock keys so they can go to other applications
+    for key in keys_to_block:
+        keyboard.unblock_key(key)
+
 while True:
     # ESC always quits regardless of state
     if keyboard.is_pressed('esc'):
         print("Exiting...")
+        deactivate_program()  # Unblock keys before exiting
         break
     
     # Ctrl+Shift toggles program active state
     if keyboard.is_pressed('ctrl+shift'):
-        program_active = not program_active
         if program_active:
-            print("Navigation ACTIVATED")
+            deactivate_program()
         else:
-            print("Navigation DEACTIVATED")
+            activate_program()
         # Wait for key release
         while keyboard.is_pressed('ctrl+shift'):
             pass
     
     # Spacebar deactivates program
     if keyboard.is_pressed('space'):
-        program_active = False
-        print("Navigation PAUSED")
+        if program_active:
+            deactivate_program()
+            print("Navigation PAUSED")
         # Wait for key release
         while keyboard.is_pressed('space'):
             pass
@@ -94,7 +114,6 @@ while True:
             # Update virtual screen to be the selected box
             grid_width = virtualScreenWidth / 3
             grid_height = virtualScreenHeight / 3
-
             
             virtualScreenX += col * grid_width
             virtualScreenY += row * grid_height
@@ -108,7 +127,7 @@ while True:
             while keyboard.is_pressed('enter'):
                 pass
         
-        # Go back a level
+        # Go back a level (Note: using 'tab' not 'shift+tab' in block list since we only want to block tab)
         if keyboard.is_pressed('shift+tab') and currentRecurseLevel > 1:
             # Calculate which box we came from in parent level
             parent_width = virtualScreenWidth * 3
