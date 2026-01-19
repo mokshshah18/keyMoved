@@ -41,67 +41,94 @@ virtualScreenWidth, virtualScreenHeight = screenWidth, screenHeight
 currentRecurseLevel = 1
 currentScreenBox = 4  # Start at center (box 5, which is position 4 internally)
 
+# Program state
+program_active = False  # Start in inactive state
+
 #hotkeys
 keyboard.add_hotkey('shift+ctrl+1', enterMainScreen)
 
-print("Press number keys 1-9 to navigate, 'enter' to recurse in, 'shift+tab' to go back, 'esc' to exit")
+print("Press Ctrl+Shift to activate navigation, Spacebar to pause, 'esc' to exit")
+print("When active: Press number keys 1-9 to navigate, 'enter' to recurse in, 'shift+tab' to go back")
 
 while True:
+    # ESC always quits regardless of state
     if keyboard.is_pressed('esc'):
         print("Exiting...")
         break
     
-    # Handle number keys 1-9
-    for num in range(1, 10):
-        if keyboard.is_pressed(str(num)):
-            moveToGridBox(num)
-            # Wait for key release to avoid multiple triggers
-            while keyboard.is_pressed(str(num)):
+    # Ctrl+Shift toggles program active state
+    if keyboard.is_pressed('ctrl+shift'):
+        program_active = not program_active
+        if program_active:
+            print("Navigation ACTIVATED")
+        else:
+            print("Navigation DEACTIVATED")
+        # Wait for key release
+        while keyboard.is_pressed('ctrl+shift'):
+            pass
+    
+    # Spacebar deactivates program
+    if keyboard.is_pressed('space'):
+        program_active = False
+        print("Navigation PAUSED")
+        # Wait for key release
+        while keyboard.is_pressed('space'):
+            pass
+    
+    # Only process navigation keys if program is active
+    if program_active:
+        # Handle number keys 1-9
+        for num in range(1, 10):
+            if keyboard.is_pressed(str(num)):
+                moveToGridBox(num)
+                # Wait for key release to avoid multiple triggers
+                while keyboard.is_pressed(str(num)):
+                    pass
+        
+        # Recurse into current box (enter key)
+        if keyboard.is_pressed('enter'):
+            # Calculate which box we're currently in
+            col = currentScreenBox % 3
+            row = currentScreenBox // 3
+            
+            # Update virtual screen to be the selected box
+            grid_width = virtualScreenWidth / 3
+            grid_height = virtualScreenHeight / 3
+
+            
+            virtualScreenX += col * grid_width
+            virtualScreenY += row * grid_height
+            virtualScreenWidth = grid_width
+            virtualScreenHeight = grid_height
+            
+            currentRecurseLevel += 1
+            print(f"Recursed into box {currentScreenBox + 1}. Now at level {currentRecurseLevel}")
+            
+            # Wait for key release
+            while keyboard.is_pressed('enter'):
                 pass
-    
-    # Recurse into current box (enter key)
-    if keyboard.is_pressed('enter'):
-        # Calculate which box we're currently in
-        col = currentScreenBox % 3
-        row = currentScreenBox // 3
         
-        # Update virtual screen to be the selected box
-        grid_width = virtualScreenWidth / 3
-        grid_height = virtualScreenHeight / 3
-        
-        virtualScreenX += col * grid_width
-        virtualScreenY += row * grid_height
-        virtualScreenWidth = grid_width
-        virtualScreenHeight = grid_height
-        
-        currentRecurseLevel += 1
-        print(f"Recursed into box {currentScreenBox + 1}. Now at level {currentRecurseLevel}")
-        
-        # Wait for key release
-        while keyboard.is_pressed('enter'):
-            pass
-    
-    # Go back a level
-    if keyboard.is_pressed('shift+tab') and currentRecurseLevel > 1:
-        # Calculate which box we came from in parent level
-        parent_width = virtualScreenWidth * 3
-        parent_height = virtualScreenHeight * 3
-        
-        # Figure out which parent box contains our current position
-        col = int((virtualScreenX % parent_width) / virtualScreenWidth)
-        row = int((virtualScreenY % parent_height) / virtualScreenHeight)
-        parent_box = row * 3 + col
-        
-        # Restore parent virtual screen
-        virtualScreenX = virtualScreenX - (col * virtualScreenWidth)
-        virtualScreenY = virtualScreenY - (row * virtualScreenHeight)
-        virtualScreenWidth = parent_width
-        virtualScreenHeight = parent_height
-        
-        currentRecurseLevel -= 1
-        currentScreenBox = parent_box
-        print(f"Went back to level {currentRecurseLevel}, in box {parent_box + 1}")
-        
-        # Wait for key release
-        while keyboard.is_pressed('shift+tab'):
-            pass
+        # Go back a level
+        if keyboard.is_pressed('shift+tab') and currentRecurseLevel > 1:
+            # Calculate which box we came from in parent level
+            parent_width = virtualScreenWidth * 3
+            parent_height = virtualScreenHeight * 3
+            
+            # Figure out which parent box contains our current position
+            col = int((virtualScreenX % parent_width) / virtualScreenWidth)
+            row = int((virtualScreenY % parent_height) / virtualScreenHeight)
+            parent_box = row * 3 + col
+            
+            # Restore parent virtual screen
+            virtualScreenX = virtualScreenX - (col * virtualScreenWidth)
+            virtualScreenY = virtualScreenY - (row * virtualScreenHeight)
+            virtualScreenWidth = parent_width
+            virtualScreenHeight = parent_height
+            
+            currentRecurseLevel -= 1
+            currentScreenBox = parent_box
+            print(f"Went back to level {currentRecurseLevel}, in box {parent_box + 1}")
+            
+            # Wait for key release
+            while keyboard.is_pressed('shift+tab'):
+                pass
