@@ -3,6 +3,7 @@ Install requirements.txt
 requirements - 
 1. pyautogui
 2. keyboard
+3. tkinter
 
 Shortcuts: 
 Start the program then esc + q to exit

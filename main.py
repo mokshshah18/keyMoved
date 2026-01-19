@@ -2,7 +2,7 @@
 import pyautogui
 import keyboard
 import tkinter as tk
-import threading
+import time
 
 # Global variables for tracking
 virtualScreenX, virtualScreenY = 0, 0  # Track the top-left of current virtual screen
@@ -80,23 +80,23 @@ def update_overlay():
     overlay_canvas.update()
 
 def start_overlay():
-    """Start the overlay in a separate thread"""
+    """Start the overlay window"""
     global overlay_window
-    overlay_window = create_overlay()
-    update_overlay()
-    
-    # Run Tkinter mainloop in a separate thread
-    def run_tk():
-        overlay_window.mainloop()
-    
-    overlay_thread = threading.Thread(target=run_tk, daemon=True)
-    overlay_thread.start()
+    try:
+        overlay_window = create_overlay()
+        update_overlay()
+        # Process Tkinter events without blocking
+        overlay_window.update_idletasks()
+        overlay_window.update()
+        return True
+    except Exception as e:
+        print(f"Could not start overlay: {e}")
+        return False
 
 def close_overlay():
     """Close the overlay window"""
     global overlay_window
     if overlay_window:
-        overlay_window.quit()
         overlay_window.destroy()
         overlay_window = None
 
@@ -154,7 +154,6 @@ currentScreenBox = 4  # Start at center (box 5, which is position 4 internally)
 
 # Program state
 program_active = False  # Start in inactive state
-overlay_active = False  # Track overlay state
 
 # Keys to block when program is active
 keys_to_block = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'enter', 'tab', 'r', 'l', 'm', 'h', 'up', 'down']
@@ -171,17 +170,18 @@ print("Mouse controls: 'r' = RMB, 'l' = LMB, 'm' = MMB, 'h' = hold down key")
 print("Scroll: 'up' = scroll up, 'down' = scroll down")
 
 def activate_program():
-    global program_active, overlay_active
+    global program_active
     program_active = True
     
-    # Start overlay if not already active
-    if not overlay_active:
-        try:
-            start_overlay()
-            overlay_active = True
+    # Start overlay
+    if not overlay_window:
+        if start_overlay():
             print("Overlay started")
-        except Exception as e:
-            print(f"Could not start overlay: {e}")
+        else:
+            print("Could not start overlay - continuing without it")
+    elif overlay_window:
+        # Show existing overlay
+        overlay_window.deiconify()
     
     print("Navigation ACTIVATED")
     # Block keys from going to other applications
@@ -192,7 +192,7 @@ def activate_program():
     update_overlay()
 
 def deactivate_program():
-    global program_active, mouse_button_held, overlay_active
+    global program_active, mouse_button_held
     program_active = False
     print("Navigation DEACTIVATED")
     
@@ -202,9 +202,8 @@ def deactivate_program():
         mouse_button_held = None
     
     # Hide overlay but don't close it
-    if overlay_window and overlay_active:
+    if overlay_window:
         overlay_window.withdraw()
-        overlay_active = False
         print("Overlay hidden")
     
     # Unblock keys so they can go to other applications
@@ -264,107 +263,126 @@ def mouse_scroll(direction):
         pyautogui.scroll(-1)  # Scroll down
         print("Scrolled down")
 
-while True:
-    # ESC always quits regardless of state
-    if keyboard.is_pressed('esc'):
-        print("Exiting...")
-        deactivate_program()  # Unblock keys before exiting
-        close_overlay()  # Close overlay
-        break
-    
-    # Ctrl+Shift toggles program active state
-    if keyboard.is_pressed('ctrl+shift'):
+# Main loop
+try:
+    while True:
+        # ESC always quits regardless of state
+        if keyboard.is_pressed('esc'):
+            print("Exiting...")
+            deactivate_program()  # Unblock keys before exiting
+            close_overlay()  # Close overlay
+            break
+        
+        # Ctrl+Shift toggles program active state
+        if keyboard.is_pressed('ctrl+shift'):
+            if program_active:
+                deactivate_program()
+            else:
+                activate_program()
+            # Wait for key release
+            while keyboard.is_pressed('ctrl+shift'):
+                pass
+        
+        # Spacebar deactivates program
+        if keyboard.is_pressed('space'):
+            if program_active:
+                deactivate_program()
+                print("Navigation PAUSED")
+            # Wait for key release
+            while keyboard.is_pressed('space'):
+                pass
+        
+        # Only process navigation and mouse keys if program is active
         if program_active:
-            deactivate_program()
-        else:
-            activate_program()
-        # Wait for key release
-        while keyboard.is_pressed('ctrl+shift'):
-            pass
-    
-    # Spacebar deactivates program
-    if keyboard.is_pressed('space'):
-        if program_active:
-            deactivate_program()
-            print("Navigation PAUSED")
-        # Wait for key release
-        while keyboard.is_pressed('space'):
-            pass
-    
-    # Only process navigation and mouse keys if program is active
-    if program_active:
-        # Handle number keys 1-9 - now moves AND recurses automatically
-        for num in range(1, 10):
-            if keyboard.is_pressed(str(num)):
-                moveAndRecurseToGridBox(num)
-                # Wait for key release to avoid multiple triggers
-                while keyboard.is_pressed(str(num)):
+            # Handle number keys 1-9 - now moves AND recurses automatically
+            for num in range(1, 10):
+                if keyboard.is_pressed(str(num)):
+                    moveAndRecurseToGridBox(num)
+                    # Wait for key release to avoid multiple triggers
+                    while keyboard.is_pressed(str(num)):
+                        pass
+            
+            # Mouse button controls
+            if keyboard.is_pressed('l'):
+                click_mouse_button('l')
+                while keyboard.is_pressed('l'):
+                    pass
+            
+            if keyboard.is_pressed('r'):
+                click_mouse_button('r')
+                while keyboard.is_pressed('r'):
+                    pass
+            
+            if keyboard.is_pressed('m'):
+                click_mouse_button('m')
+                while keyboard.is_pressed('m'):
+                    pass
+            
+            # Hold down key (h) - when pressed, hold the last used mouse button
+            if keyboard.is_pressed('h'):
+                # Check which mouse button was last clicked to hold it
+                # For simplicity, we'll hold left button when 'h' is pressed
+                if not mouse_button_held:
+                    hold_mouse_button('l')
+                while keyboard.is_pressed('h'):
+                    pass
+            
+            # Release any held mouse button when 'h' is released
+            if mouse_button_held and not keyboard.is_pressed('h'):
+                release_mouse_button(mouse_button_held)
+            
+            # Scroll controls
+            if keyboard.is_pressed('up'):
+                mouse_scroll('up')
+                while keyboard.is_pressed('up'):
+                    pass
+            
+            if keyboard.is_pressed('down'):
+                mouse_scroll('down')
+                while keyboard.is_pressed('down'):
+                    pass
+            
+            # Go back a level (shift+tab)
+            if keyboard.is_pressed('shift+tab') and currentRecurseLevel > 1:
+                # Calculate which box we came from in parent level
+                parent_width = virtualScreenWidth * 3
+                parent_height = virtualScreenHeight * 3
+                
+                # Figure out which parent box contains our current position
+                col = int((virtualScreenX % parent_width) / virtualScreenWidth)
+                row = int((virtualScreenY % parent_height) / virtualScreenHeight)
+                parent_box = row * 3 + col
+                
+                # Restore parent virtual screen
+                virtualScreenX = virtualScreenX - (col * virtualScreenWidth)
+                virtualScreenY = virtualScreenY - (row * virtualScreenHeight)
+                virtualScreenWidth = parent_width
+                virtualScreenHeight = parent_height
+                
+                currentRecurseLevel -= 1
+                currentScreenBox = parent_box
+                print(f"Went back to level {currentRecurseLevel}, in box {parent_box + 1}")
+                
+                # Update overlay
+                update_overlay()
+                
+                # Wait for key release
+                while keyboard.is_pressed('shift+tab'):
                     pass
         
-        # Mouse button controls
-        if keyboard.is_pressed('l'):
-            click_mouse_button('l')
-            while keyboard.is_pressed('l'):
-                pass
+        # Process Tkinter events if overlay exists
+        if overlay_window:
+            overlay_window.update_idletasks()
+            overlay_window.update()
         
-        if keyboard.is_pressed('r'):
-            click_mouse_button('r')
-            while keyboard.is_pressed('r'):
-                pass
-        
-        if keyboard.is_pressed('m'):
-            click_mouse_button('m')
-            while keyboard.is_pressed('m'):
-                pass
-        
-        # Hold down key (h) - when pressed, hold the last used mouse button
-        if keyboard.is_pressed('h'):
-            # Check which mouse button was last clicked to hold it
-            # For simplicity, we'll hold left button when 'h' is pressed
-            if not mouse_button_held:
-                hold_mouse_button('l')
-            while keyboard.is_pressed('h'):
-                pass
-        
-        # Release any held mouse button when 'h' is released
-        if mouse_button_held and not keyboard.is_pressed('h'):
-            release_mouse_button(mouse_button_held)
-        
-        # Scroll controls
-        if keyboard.is_pressed('up'):
-            mouse_scroll('up')
-            while keyboard.is_pressed('up'):
-                pass
-        
-        if keyboard.is_pressed('down'):
-            mouse_scroll('down')
-            while keyboard.is_pressed('down'):
-                pass
-        
-        # Go back a level (shift+tab)
-        if keyboard.is_pressed('shift+tab') and currentRecurseLevel > 1:
-            # Calculate which box we came from in parent level
-            parent_width = virtualScreenWidth * 3
-            parent_height = virtualScreenHeight * 3
-            
-            # Figure out which parent box contains our current position
-            col = int((virtualScreenX % parent_width) / virtualScreenWidth)
-            row = int((virtualScreenY % parent_height) / virtualScreenHeight)
-            parent_box = row * 3 + col
-            
-            # Restore parent virtual screen
-            virtualScreenX = virtualScreenX - (col * virtualScreenWidth)
-            virtualScreenY = virtualScreenY - (row * virtualScreenHeight)
-            virtualScreenWidth = parent_width
-            virtualScreenHeight = parent_height
-            
-            currentRecurseLevel -= 1
-            currentScreenBox = parent_box
-            print(f"Went back to level {currentRecurseLevel}, in box {parent_box + 1}")
-            
-            # Update overlay
-            update_overlay()
-            
-            # Wait for key release
-            while keyboard.is_pressed('shift+tab'):
-                pass
+        # Small delay to prevent CPU overuse 
+        time.sleep(0.01)
+
+except KeyboardInterrupt:
+    print("\nProgram interrupted by user")
+    deactivate_program()
+    close_overlay()
+except Exception as e:
+    print(f"Unexpected error: {e}")
+    deactivate_program()
+    close_overlay()

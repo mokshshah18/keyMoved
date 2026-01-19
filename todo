@@ -1,1 +1,6 @@
-add a ui to easily change hotkeys
+make sure mouse buttons work
+mouse buttons shouldn't interfere with regualr movement
+add ui to modify this
+make it into execuatable
+change keyboard shortcuts so they're more intuitive
+additonally using mouse while program is active should be active crashes overlay
