@@ -2,59 +2,102 @@
 import pyautogui
 import keyboard
 
+# Global variables for tracking
+virtualScreenX, virtualScreenY = 0, 0  # Track the top-left of current virtual screen
+
 #functions to navigate
 def enterMainScreen():
     print("Enter Main Screen")
-def moveToGridBox(virtualScreenWidth, virtualScreenHeight, currentMouseX, currentMouseY, gridBoxChosen):
-    #based off grid box chosen move mouse to the corner of that grid
-    newMouseX = screenBoxCoordinates[gridBoxChosen][0]
-    newMouseY = screenBoxCoordinates[gridBoxChosen][1]
-    pyautogui.moveTo(newMouseX, newMouseY)
+
+def moveToGridBox(gridBoxChosen):
+    global virtualScreenX, virtualScreenY, virtualScreenWidth, virtualScreenHeight, currentRecurseLevel, currentScreenBox
     
-
-
-#number of screens calculations
+    # Calculate grid dimensions
+    grid_width = virtualScreenWidth / 3
+    grid_height = virtualScreenHeight / 3
+    
+    # Calculate box position (0-8)
+    col = gridBoxChosen % 3
+    row = gridBoxChosen // 3
+    
+    # Calculate center of the box within current virtual screen
+    center_x = virtualScreenX + (col * grid_width) + (grid_width / 2)
+    center_y = virtualScreenY + (row * grid_height) + (grid_height / 2)
+    
+    pyautogui.moveTo(center_x, center_y)
+    currentScreenBox = gridBoxChosen  # Track which box we're in
+    print(f"Moved to box {gridBoxChosen} at level {currentRecurseLevel}")
 
 #screen parameters
 screenWidth, screenHeight = pyautogui.size()
 print(f"Total screen area: Width={screenWidth}, Height={screenHeight}")
 virtualScreenWidth, virtualScreenHeight = screenWidth, screenHeight
-screenboxes = [0,1,2,3,4,5,6,7,8]
 
-#grid box parameters    
-screenBoxCoordinates = {
-    0: (0,0),
-    1: (screenWidth/3,0),
-    2: (screenWidth/3*2,0),
-    3: (0,screenHeight/3),
-    4: (screenWidth/3,screenHeight/3),
-    5: (screenWidth/3*2,screenHeight/3),
-    6: (0,screenHeight/3*2),
-    7: (screenWidth/3,screenHeight/3*2),
-    8: (screenWidth/3*2,screenHeight/3*2)
-}
-
-#user mouse screen parameters for mouse calculations
+#user mouse screen parameters
 currentRecurseLevel = 1
 currentScreenBox = 0
-currentMouseX, currentMouseY = pyautogui.position() 
-nextMouseX, nextMouseY = 0,0
 
 #hotkeys
 keyboard.add_hotkey('shift+ctrl+1', enterMainScreen)
 
+print("Press number keys 0-8 to navigate, 'enter' to recurse in, 'shift+tab' to go back, 'esc' to exit")
+
 while True:
     if keyboard.is_pressed('esc'):
+        print("Exiting...")
         break
-    if keyboard.is_pressed('0'):
-        gridBoxChosen = 0
-        currentMouseX, currentMouseY = pyautogui.position()
-        currentRecurseLevel = 1
-        moveToGridBox(virtualScreenWidth, virtualScreenHeight, currentMouseX, currentMouseY, gridBoxChosen)
-    if keyboard.is_pressed('shift+tab') and currentRecurseLevel > 1:
-        currentRecurseLevel -= 1
-        virtualScreenWidth, virtualScreenHeight = screenWidth*3, screenHeight*3
+    
+    # Handle number keys
+    for num in range(9):
+        if keyboard.is_pressed(str(num)):
+            moveToGridBox(num)
+            # Wait for key release to avoid multiple triggers
+            while keyboard.is_pressed(str(num)):
+                pass
+    
+    # Recurse into current box (enter key)
     if keyboard.is_pressed('enter'):
+        # Calculate which box we're currently in
+        col = currentScreenBox % 3
+        row = currentScreenBox // 3
+        
+        # Update virtual screen to be the selected box
+        grid_width = virtualScreenWidth / 3
+        grid_height = virtualScreenHeight / 3
+        
+        virtualScreenX += col * grid_width
+        virtualScreenY += row * grid_height
+        virtualScreenWidth = grid_width
+        virtualScreenHeight = grid_height
+        
         currentRecurseLevel += 1
-        virtualScreenWidth, virtualScreenHeight = screenWidth/3, screenHeight/3
-    nextMouseX, nextMouseY = pyautogui.position()
+        print(f"Recursed into box {currentScreenBox}. Now at level {currentRecurseLevel}")
+        
+        # Wait for key release
+        while keyboard.is_pressed('enter'):
+            pass
+    
+    # Go back a level
+    if keyboard.is_pressed('shift+tab') and currentRecurseLevel > 1:
+        # Calculate which box we came from in parent level
+        parent_width = virtualScreenWidth * 3
+        parent_height = virtualScreenHeight * 3
+        
+        # Figure out which parent box contains our current position
+        col = int((virtualScreenX % parent_width) / virtualScreenWidth)
+        row = int((virtualScreenY % parent_height) / virtualScreenHeight)
+        parent_box = row * 3 + col
+        
+        # Restore parent virtual screen
+        virtualScreenX = virtualScreenX - (col * virtualScreenWidth)
+        virtualScreenY = virtualScreenY - (row * virtualScreenHeight)
+        virtualScreenWidth = parent_width
+        virtualScreenHeight = parent_height
+        
+        currentRecurseLevel -= 1
+        currentScreenBox = parent_box
+        print(f"Went back to level {currentRecurseLevel}, in box {parent_box}")
+        
+        # Wait for key release
+        while keyboard.is_pressed('shift+tab'):
+            pass
