@@ -4,3 +4,6 @@ add ui to modify this
 make it into execuatable
 change keyboard shortcuts so they're more intuitive
 additonally using mouse while program is active should be active crashes overlay
+
+
+-- also make it so that you can use arrow keys to move so that if youre in a deep overlay you don't need to keep using numpad and you can use arrow keys for finer movement
